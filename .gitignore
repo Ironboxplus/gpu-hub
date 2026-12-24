@@ -1,0 +1,11 @@
+node_modules/
+web/node_modules/
+web/dist/
+web/.tsbuildinfo
+dist-release/
+data/
+config.json
+*.log
+*.db
+*.db-shm
+*.db-wal

@@ -1,0 +1,211 @@
+name: GPU-Hub CI & Release
+
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+# Per-commit concurrency so parallel fix commits never cancel earlier runs
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  backend-test:
+    name: Backend Unit Tests (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run zero-dependency backend tests
+        run: node --test tests/*.test.mjs
+
+  frontend-build:
+    name: Frontend Typecheck & Vite Build (Cached)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Restore web/node_modules cache
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: ${{ runner.os }}-node22-web-nm-${{ hashFiles('web/package-lock.json') }}
+
+      - name: Install frontend dependencies (on cache miss)
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: npm --prefix web ci --prefer-offline --no-audit
+
+      - name: Restore Vite & TypeScript incremental build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/node_modules/.vite
+            web/.tsbuildinfo
+          key: ${{ runner.os }}-web-build-${{ hashFiles('web/package-lock.json', 'web/tsconfig.json', 'web/vite.config.ts') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-web-build-${{ hashFiles('web/package-lock.json', 'web/tsconfig.json', 'web/vite.config.ts') }}-
+            ${{ runner.os }}-web-build-
+
+      - name: TypeScript check & Vite production build
+        run: npm run build
+
+      - name: Upload built web/dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist-${{ github.sha }}
+          path: web/dist
+          retention-days: 7
+
+  ui-smoke:
+    name: UI Smoke & Visual Screenshots (Desktop + Mobile)
+    needs: [frontend-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download built web/dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist-${{ github.sha }}
+          path: web/dist
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-v1.52
+
+      - name: Install Playwright (cached browser)
+        run: |
+          npm --prefix /tmp/pw-runner init -y >/dev/null 2>&1
+          npm --prefix /tmp/pw-runner install --no-save playwright@1.52.0 >/dev/null
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            /tmp/pw-runner/node_modules/.bin/playwright install chromium --with-deps
+          else
+            /tmp/pw-runner/node_modules/.bin/playwright install-deps chromium
+          fi
+
+      - name: Start gpu-hub in mock mode and capture desktop + mobile screenshots
+        run: |
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("config.example.json", "utf8"));
+            cfg.storage.sqlitePath = ":memory:";
+            cfg.monitoring = { mode: "on-demand", standbyGraceMs: 15000 };
+            cfg.plugins.providers["static-ssh"].enabled = false;
+            cfg.plugins.providers.mock.enabled = true;
+            cfg.plugins.providers.mock.intervalMs = 800;
+            fs.writeFileSync("/tmp/ci-config.json", JSON.stringify(cfg, null, 2));
+          '
+          GPU_HUB_CONFIG=/tmp/ci-config.json GPU_HUB_HOST=127.0.0.1 GPU_HUB_PORT=3800 node server/index.mjs &
+          SRV_PID=$!
+          trap "kill $SRV_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3800/api/healthz && break
+            sleep 0.5
+          done
+          mkdir -p /tmp/shots
+          NODE_PATH=/tmp/pw-runner/node_modules node -e '
+            const { chromium } = require("playwright");
+            (async () => {
+              const browser = await chromium.launch();
+              const errors = [];
+              const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+              page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+              page.on("console", (m) => { if (m.type() === "error") errors.push("console.error: " + m.text()); });
+              await page.goto("http://127.0.0.1:3800", { waitUntil: "networkidle" });
+              await page.waitForTimeout(1800);
+              await page.screenshot({ path: "/tmp/shots/desktop-1440.png", fullPage: true });
+              const firstCard = page.locator("[data-testid=\"node-card\"], article").first();
+              if (await firstCard.count()) {
+                await firstCard.click();
+                await page.waitForTimeout(800);
+                await page.screenshot({ path: "/tmp/shots/desktop-drawer.png" });
+                await page.keyboard.press("Escape");
+                await page.waitForTimeout(400);
+              }
+              const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
+              mob.on("pageerror", (e) => errors.push("mobile pageerror: " + e.message));
+              await mob.goto("http://127.0.0.1:3800", { waitUntil: "networkidle" });
+              await mob.waitForTimeout(1500);
+              await mob.screenshot({ path: "/tmp/shots/mobile-390.png", fullPage: true });
+              await browser.close();
+              if (errors.length) {
+                console.error("UI runtime errors:\n" + errors.join("\n"));
+                process.exit(1);
+              }
+              console.log("UI smoke & screenshots captured cleanly!");
+            })();
+          '
+
+      - name: Upload UI screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-${{ github.sha }}
+          path: /tmp/shots
+          retention-days: 7
+
+  package-release:
+    name: Package Verifiable Release Tarball
+    needs: [backend-test, frontend-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download built web/dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist-${{ github.sha }}
+          path: web/dist
+
+      - name: Build release tarball, metadata, and SHA256SUMS
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          mkdir -p dist-release stage/gpu-hub
+          cp -r server deploy package.json config.example.json README.md stage/gpu-hub/
+          mkdir -p stage/gpu-hub/web
+          cp -r web/dist stage/gpu-hub/web/dist
+          printf '{"commit":"%s","ref":"%s","builtAt":"%s"}\n' \
+            "$GITHUB_SHA" "$GITHUB_REF_NAME" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > stage/gpu-hub/BUILD_META.json
+          TARBALL="gpu-hub-${SHORT_SHA}.tar.gz"
+          tar -czf "dist-release/${TARBALL}" -C stage gpu-hub
+          cp "dist-release/${TARBALL}" "dist-release/gpu-hub-latest.tar.gz"
+          (cd dist-release && sha256sum "${TARBALL}" gpu-hub-latest.tar.gz > SHA256SUMS)
+          cat dist-release/SHA256SUMS
+
+      - name: Upload release tarball artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpu-hub-release-${{ github.sha }}
+          path: dist-release
+          retention-days: 14
+
+      - name: Publish rolling latest-build GitHub Release (on main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-build >/dev/null 2>&1; then
+            gh release upload latest-build dist-release/* --clobber
+            gh release edit latest-build --target "$GITHUB_SHA" --notes "Built from commit ${GITHUB_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          else
+            gh release create latest-build dist-release/* --target "$GITHUB_SHA" --title "GPU-Hub Latest CI Build" --notes "Built from commit ${GITHUB_SHA}"
+          fi
