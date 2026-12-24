@@ -108,7 +108,7 @@ function GpuHealthRow({ g }: { g: HealthGpuInfo }) {
       </div>
       <div className="min-w-0">
         <div className="mb-1 text-[10.5px] text-ink-3">链路宽度</div>
-        <LinkGauge label="x" cur={g.pcieWidtr} max={g.pcieWidthMax} />
+        <LinkGauge label="x" cur={g.pcieWidthCur} max={g.pcieWidthMax} />
       </div>
       <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-1 sm:flex-col sm:items-start">
         <Pill tone={g.eccMode && /enabled/i.test(g.eccMode) ? "ok" : "neutral"} icon={g.eccMode && /enabled/i.test(g.eccMode) ? CircleCheck : Info}>
