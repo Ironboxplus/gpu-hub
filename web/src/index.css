@@ -1,35 +1,220 @@
 @import "tailwindcss";
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   GPU-Hub design tokens — precision dark telemetry.
+   Raw runtime variables live on :root; `@theme inline` maps them to utilities
+   (bg-surface, text-ink-2, border-line, …) so utilities reference the variable
+   directly and opacity modifiers (bg-surface/80) keep working.
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+
+  /* Layered obsidian / graphite surfaces (canvas → raised) */
+  --gh-canvas: #06080b;
+  --gh-surface: #0b0e13;
+  --gh-surface-2: #0f1319;
+  --gh-surface-3: #151a22;
+  --gh-surface-4: #1c222c;
+
+  /* Hairlines */
+  --gh-line: rgb(148 163 184 / 0.1);
+  --gh-line-strong: rgb(148 163 184 / 0.17);
+  --gh-line-bright: rgb(148 163 184 / 0.3);
+
+  /* Ink (text) */
+  --gh-ink: #e6ebf2;
+  --gh-ink-2: #a3adbb;
+  --gh-ink-3: #6f7989;
+  --gh-ink-4: #4a5262;
+
+  /* Brand accent (interactive focus, logo) */
+  --gh-accent: #22d3ee;
+
+  /* Data measures — dataviz categorical dark steps (validated on #0d1117) */
+  --gh-util: #338ced;
+  --gh-vram: #9887ef;
+
+  /* Status — never used alone: always paired with an icon + label */
+  --gh-ok: #34d399;
+  --gh-warn: #fbbf24;
+  --gh-serious: #fb923c;
+  --gh-crit: #fb7185;
+  --gh-idle: #7dd3fc;
+  --gh-standby: #94a3b8;
+}
+
+@theme inline {
+  --font-sans: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", "Fira Code", ui-monospace, Menlo, Consolas,
+    monospace;
+
+  --color-canvas: var(--gh-canvas);
+  --color-surface: var(--gh-surface);
+  --color-surface-2: var(--gh-surface-2);
+  --color-surface-3: var(--gh-surface-3);
+  --color-surface-4: var(--gh-surface-4);
+
+  --color-line: var(--gh-line);
+  --color-line-strong: var(--gh-line-strong);
+  --color-line-bright: var(--gh-line-bright);
+
+  --color-ink: var(--gh-ink);
+  --color-ink-2: var(--gh-ink-2);
+  --color-ink-3: var(--gh-ink-3);
+  --color-ink-4: var(--gh-ink-4);
+
+  --color-accent: var(--gh-accent);
+  --color-util: var(--gh-util);
+  --color-vram: var(--gh-vram);
+
+  --color-ok: var(--gh-ok);
+  --color-warn: var(--gh-warn);
+  --color-serious: var(--gh-serious);
+  --color-crit: var(--gh-crit);
+  --color-idle: var(--gh-idle);
+  --color-standby: var(--gh-standby);
+}
+
+@theme {
+  --animate-beacon: gh-beacon 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-shimmer: gh-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes gh-beacon {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  75%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes gh-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 @layer base {
-  :root {
-    color-scheme: dark;
+  /* Tailwind v4 defaults borders to currentColor — keep every border a calm hairline. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--gh-line, currentColor);
+  }
+
+  html {
+    background-color: var(--gh-canvas);
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
   }
 
   body {
-    font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100dvh;
+    overflow-x: clip;
+    color: var(--gh-ink);
+    font-family: var(--font-sans);
+    background-color: var(--gh-canvas);
+    /* Subtle top atmospheric lighting */
     background-image:
-      radial-gradient(circle at 15% 0%, rgba(34, 211, 238, 0.06), transparent 36%),
-      radial-gradient(circle at 85% 0%, rgba(59, 130, 246, 0.05), transparent 34%);
+      radial-gradient(110% 55% at 50% -14%, rgb(56 189 248 / 0.075), transparent 62%),
+      radial-gradient(55% 38% at 8% -10%, rgb(45 212 191 / 0.05), transparent 70%),
+      radial-gradient(50% 34% at 94% -8%, rgb(129 140 248 / 0.045), transparent 70%);
+    background-repeat: no-repeat;
     background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  code, pre, .font-mono {
-    font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  ::selection {
+    background: rgb(34 211 238 / 0.28);
+    color: #ecfeff;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(34 211 238 / 0.65);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--gh-ink-4);
+  }
+}
+
+/* Layered card surface: faint top light + inner highlight, hairline border supplied by `border`. */
+@utility panel {
+  background-color: var(--gh-surface);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 46%);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.035),
+    0 1px 2px 0 rgb(0 0 0 / 0.45),
+    0 12px 32px -18px rgb(0 0 0 / 0.7);
+}
+
+/* Recessed well (inputs, inset readouts). */
+@utility well {
+  background-color: rgb(6 8 11 / 0.55);
+  box-shadow: inset 0 1px 2px 0 rgb(0 0 0 / 0.35);
+}
+
+/* 45° texture — the "unknown / not measured" channel (offline, standby, frozen). */
+@utility hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(148 163 184 / 0.34) 0 1.5px,
+    transparent 1.5px 4.5px
+  );
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
 /* Subtle telemetry scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgb(148 163 184 / 0.18);
+  border: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgb(148 163 184 / 0.34);
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-beacon,
+  .animate-shimmer {
+    animation: none;
+  }
 }

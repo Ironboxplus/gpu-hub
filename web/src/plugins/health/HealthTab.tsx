@@ -1,8 +1,131 @@
 import React, { useState } from "react";
-import { AlertCircle, CheckCircle2, RefreshCw, ShieldAlert, Stethoscope } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  CircleCheck,
+  Info,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldX,
+  Stethoscope,
+  TriangleAlert,
+} from "lucide-react";
+import { Button } from "../../components/ui/Button";
+import { Pill } from "../../components/ui/Pill";
 import { api } from "../../lib/api";
 import { formatTime } from "../../lib/format";
-import type { HealthReport, NodeSnapshot } from "../../types";
+import { spring } from "../../lib/motion";
+import { cn } from "../../lib/utils";
+import type { HealthFinding, HealthGpuInfo, HealthReport, NodeSnapshot } from "../../types";
+
+const STATUS_META: Record<
+  HealthReport["status"],
+  { label: (n: number) => string; icon: React.ComponentType<{ className?: string }>; box: string; iconCls: string }
+> = {
+  healthy: {
+    label: () => "全部检查通过 · 显存、链路与降频标记正常",
+    icon: ShieldCheck,
+    box: "border-ok/25 bg-ok/[0.06] text-emerald-100",
+    iconCls: "text-ok",
+  },
+  warn: {
+    label: (n) => `发现 ${n} 项警告 · 建议关注`,
+    icon: ShieldAlert,
+    box: "border-warn/30 bg-warn/[0.06] text-amber-100",
+    iconCls: "text-warn",
+  },
+  critical: {
+    label: (n) => `发现严重硬件异常 · 共 ${n} 项`,
+    icon: ShieldX,
+    box: "border-crit/35 bg-crit/[0.07] text-rose-100",
+    iconCls: "text-crit",
+  },
+};
+
+const FINDING_META: Record<
+  HealthFinding["severity"],
+  { label: string; icon: React.ComponentType<{ className?: string }>; cls: string; iconCls: string }
+> = {
+  critical: { label: "严重", icon: ShieldX, cls: "border-crit/30 bg-crit/[0.05]", iconCls: "text-crit" },
+  warn: { label: "警告", icon: TriangleAlert, cls: "border-warn/25 bg-warn/[0.05]", iconCls: "text-warn" },
+  info: { label: "提示", icon: Info, cls: "border-line bg-surface-2/60", iconCls: "text-idle" },
+};
+
+/** Throttle masks that mean "nothing is throttling" (none / GPU idle). */
+const BENIGN_THROTTLE = new Set(["", "-", "0x0", "0x0000000000000000", "0x0000000000000001", "0x1"]);
+
+/** PCIe link drawn as filled / total segments: degradation is visible without reading numbers. */
+function LinkGauge({ label, cur, max }: { label: string; cur: number | null; max: number | null }) {
+  const total = Math.max(1, Math.min(16, max ?? cur ?? 1));
+  const filled = Math.max(0, Math.min(total, cur ?? 0));
+  const degraded = cur !== null && max !== null && cur < max;
+  const segments = label === "x" ? Math.min(total, 8) : total;
+  const filledSegs = label === "x" ? Math.round((filled / total) * segments) : filled;
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline gap-1 font-mono text-[11.5px] tabular-nums">
+        <span className={cn(degraded ? "text-warn" : "text-ink")}>
+          {label === "x" ? "x" : "Gen"}
+          {cur ?? "?"}
+        </span>
+        <span className="text-ink-4">/ {max ?? "?"}</span>
+        {degraded && <TriangleAlert className="size-3 self-center text-warn" aria-label="低于最大协商速率" />}
+      </div>
+      <div className="mt-1 flex gap-[2px]">
+        {Array.from({ length: segments }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "h-1.5 flex-1 rounded-[2px]",
+              i < filledSegs ? (degraded ? "bg-warn" : "bg-util") : "bg-surface-4"
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function GpuHealthRow({ g }: { g: HealthGpuInfo }) {
+  const throttle = (g.throttleHex || "").toLowerCase();
+  const throttled = !BENIGN_THROTTLE.has(throttle);
+  return (
+    <li className="grid grid-cols-2 gap-x-4 gap-y-3 py-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
+      <div className="col-span-2 min-w-0 sm:col-span-1">
+        <div className="flex items-center gap-2">
+          <span className="rounded-md bg-surface-3 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink-2 ring-1 ring-inset ring-line">
+            G{g.index}
+          </span>
+          <span className="truncate text-[12.5px] font-medium text-ink" title={g.name}>
+            {g.name}
+          </span>
+        </div>
+        <div className="mt-1 truncate font-mono text-[10.5px] text-ink-4">{g.pciBusId}</div>
+      </div>
+      <div className="min-w-0">
+        <div className="mb-1 text-[10.5px] text-ink-3">PCIe 代数</div>
+        <LinkGauge label="gen" cur={g.pcieGenCur} max={g.pcieGenMax} />
+      </div>
+      <div className="min-w-0">
+        <div className="mb-1 text-[10.5px] text-ink-3">链路宽度</div>
+        <LinkGauge label="x" cur={g.pcieWidtr} max={g.pcieWidthMax} />
+      </div>
+      <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-1 sm:flex-col sm:items-start">
+        <Pill tone={g.eccMode && /enabled/i.test(g.eccMode) ? "ok" : "neutral"} icon={g.eccMode && /enabled/i.test(g.eccMode) ? CircleCheck : Info}>
+          ECC {g.eccMode || "-"}
+        </Pill>
+        <Pill
+          tone={throttled ? "warn" : "neutral"}
+          icon={throttled ? TriangleAlert : CircleCheck}
+          mono
+          title={throttled ? "存在降频原因标记" : "无降频"}
+        >
+          {g.throttleHex || "-"}
+        </Pill>
+      </div>
+    </li>
+  );
+}
 
 export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
   const [running, setRunning] = useState(false);
@@ -25,119 +148,105 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
     }
   };
 
+  const meta = report ? STATUS_META[report.status] : null;
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B111B] p-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-            <Stethoscope className="h-4 w-4 text-cyan-400" />
-            只读 GPU 硬件健康巡检（health 插件注入）
-          </div>
-          <p className="mt-1 text-[11px] text-slate-400">
-            检查 NVML、Row Remapper、Page Retirement、ECC、PCIe 链路协商速率与硬件降频标记，零压测不触碰实验进程。
+    <div className="space-y-3.5">
+      {/* What it does + the one action */}
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+            <Stethoscope className="size-4 text-accent" />
+            GPU 硬件体检
+          </h3>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-3">
+            只读检查 ECC、显存行重映射、页退役、PCIe 链路与降频标记，约数秒完成，不影响正在运行的任务。
           </p>
         </div>
-
-        <button
+        <Button
+          variant="primary"
+          size="md"
+          icon={RefreshCw}
+          iconClassName={running ? "animate-spin" : undefined}
           onClick={runCheck}
           disabled={!supported || running}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-cyan-200 ring-1 ring-inset ring-cyan-400/30 transition hover:bg-cyan-500/30 disabled:opacity-40"
+          className="w-full sm:w-auto"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${running ? "animate-spin" : ""}`} />
-          {running ? "检查中…" : "立即体检"}
-        </button>
-      </div>
+          {running ? "体检中…" : report ? "重新体检" : "立即体检"}
+        </Button>
+      </section>
 
       {!supported && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3 text-xs text-slate-400">
-          当前节点未配置 NVIDIA SSH 采集通道（或为模拟节点），无法执行实时健康检查。
+        <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3 text-[12px] text-ink-3">
+          <Info className="mt-px size-4 shrink-0 text-ink-4" />
+          该节点没有 NVIDIA 采集通道（无卡节点或模拟节点），无法执行硬件体检。
         </div>
       )}
 
-      {error && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-          体检执行失败：{error}
-        </div>
-      )}
-
-      {report ? (
-        <div className="space-y-3">
-          <div
-            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs ${
-              report.status === "healthy"
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                : report.status === "warn"
-                  ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                  : "border-rose-500/40 bg-rose-500/10 text-rose-200"
-            }`}
+      <AnimatePresence initial={false}>
+        {error && (
+          <motion.div
+            key="err"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={spring.pop}
+            className="flex items-start gap-2 rounded-xl border border-crit/30 bg-crit/[0.06] px-3.5 py-3 text-[12px] text-rose-200"
           >
-            <span className="inline-flex items-center gap-2 font-medium">
-              {report.status === "healthy" ? (
-                <CheckCircle2 className="h-4 w-4" />
-              ) : report.status === "warn" ? (
-                <AlertCircle className="h-4 w-4" />
-              ) : (
-                <ShieldAlert className="h-4 w-4" />
-              )}
-              {report.status === "healthy"
-                ? "显存与链路健康检查通过"
-                : report.status === "warn"
-                  ? `发现 ${report.findings.length} 项警告`
-                  : `发现严重硬件异常 (${report.findings.length} 项)`}
-            </span>
-            <span className="font-mono text-[11px] opacity-80">检测于 {formatTime(report.checkedAt)}</span>
+            <TriangleAlert className="mt-px size-4 shrink-0 text-crit" />
+            <span className="min-w-0 break-words">体检执行失败：{error}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {report && meta ? (
+        <motion.div
+          key={report.checkedAt}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={spring.pop}
+          className="space-y-3"
+        >
+          <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3.5 py-3 text-[12.5px]", meta.box)}>
+            <meta.icon className={cn("size-[18px] shrink-0", meta.iconCls)} />
+            <span className="min-w-0 flex-1 font-medium">{meta.label(report.findings.length)}</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-75">检测于 {formatTime(report.checkedAt)}</span>
           </div>
 
           {report.findings.length > 0 && (
-            <div className="space-y-1.5">
-              {report.findings.map((f, i) => (
-                <div
-                  key={i}
-                  className={`rounded-lg border px-3 py-2 font-mono text-[11px] ${
-                    f.severity === "critical"
-                      ? "border-rose-500/35 bg-rose-500/10 text-rose-200"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                  }`}
-                >
-                  [{f.severity.toUpperCase()}] {f.gpu} — {f.message}
-                </div>
-              ))}
-            </div>
+            <ul className="space-y-1.5">
+              {report.findings.map((f, i) => {
+                const fm = FINDING_META[f.severity];
+                return (
+                  <li key={i} className={cn("flex items-start gap-2.5 rounded-lg border px-3 py-2", fm.cls)}>
+                    <fm.icon className={cn("mt-0.5 size-3.5 shrink-0", fm.iconCls)} />
+                    <div className="min-w-0 text-[12px]">
+                      <span className="mr-2 font-medium text-ink">{fm.label}</span>
+                      {f.gpu && <span className="mr-2 font-mono text-[11px] text-ink-3">{f.gpu}</span>}
+                      <span className="break-words text-ink-2">{f.message}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
 
           {report.gpus.length > 0 && (
-            <div className="overflow-x-auto rounded-xl border border-slate-800 bg-[#0B111B]">
-              <table className="w-full text-left font-mono text-[11px]">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-500">
-                    <th className="px-3 py-2">GPU</th>
-                    <th className="px-3 py-2">PCIe 链路</th>
-                    <th className="px-3 py-2">ECC</th>
-                    <th className="px-3 py-2">降频掩码</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 text-slate-300">
-                  {report.gpus.map((g) => (
-                    <tr key={g.index}>
-                      <td className="px-3 py-2">
-                        <span className="text-cyan-300">G{g.index}</span> {g.name}
-                      </td>
-                      <td className="px-3 py-2">
-                        Gen{g.pcieGenCur ?? "?"}/{g.pcieGenMax ?? "?"} x{g.pcieWidthCur ?? "?"}/{g.pcieWidthMax ?? "?"}
-                      </td>
-                      <td className="px-3 py-2">{g.eccMode}</td>
-                      <td className="px-3 py-2 text-slate-400">{g.throttleHex || "-"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <section className="rounded-xl border border-line bg-surface-2/60 px-3.5">
+              <ul className="divide-y divide-line">
+                {report.gpus.map((g) => (
+                  <GpuHealthRow key={g.uuid || g.index} g={g} />
+                ))}
+              </ul>
+            </section>
           )}
-        </div>
+        </motion.div>
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-800 py-8 text-center text-xs text-slate-500">
-          尚未对该节点运行健康检查，点击右上角「立即体检」即可触发。
-        </div>
+        supported && (
+          <div className="rounded-xl border border-dashed border-line-strong py-10 text-center text-[12px] text-ink-3">
+            尚未对该节点体检。点击「立即体检」，结果会显示在这里。
+          </div>
+        )
       )}
     </div>
   );

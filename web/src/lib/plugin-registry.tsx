@@ -10,14 +10,34 @@ export type SlotName =
   | "node-card-actions"
   | "node-detail-tabs";
 
+/**
+ * Live-stream lifecycle as seen by the browser:
+ * - `connecting` / `live` / `reconnecting`: EventSource transport states.
+ * - `paused`: the viewer explicitly paused collection (EventSource closed on purpose).
+ * - `standby`: the tab was hidden long enough that the EventSource was closed automatically
+ *   so the backend can drop to zero viewers and stop SSH polling.
+ */
+export type StreamStatus = "connecting" | "live" | "reconnecting" | "paused" | "standby";
+
+export interface StreamControl {
+  status: StreamStatus;
+  /** True only when the viewer pressed "暂停采集" (auto-standby does not set this). */
+  manualPaused: boolean;
+  pause: () => void;
+  resume: () => void;
+}
+
 export interface AppRuntimeContext {
   snapshot: MonitorSnapshot | null;
   plugins: PluginStatuses | null;
   user: AuthUser | null;
+  /** Transport state. While paused / in standby it reports "reconnecting"; see `stream` for why. */
   sseState: "connecting" | "live" | "reconnecting";
   activeRoute: string;
   setActiveRoute: (route: string) => void;
   refreshSnapshot: () => Promise<void>;
+  /** On-demand monitoring control (optional for backwards compatibility with older hosts). */
+  stream?: StreamControl;
 }
 
 export interface NavItemDef {
@@ -68,7 +88,9 @@ class UiPluginRegistry {
 
 export const uiRegistry = new UiPluginRegistry();
 
-export function PluginSlot<P extends Record<string, unknown>>({
+// `object` (not `Record<string, unknown>`): interface props such as `NodeSlotProps` have no
+// implicit index signature, so a Record constraint rejects `<PluginSlot<NodeSlotProps> …/>` (TS2344).
+export function PluginSlot<P extends object>({
   name,
   ctx,
   props,

@@ -28,17 +28,63 @@ export function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString("zh-CN", { hour12: false });
 }
 
+/** Axis tick label: HH:mm within a day, MM-DD HH:mm for longer spans. */
+export function formatTick(ts: number, spanMs: number): string {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  if (spanMs <= 36 * 3600_000) return `${hh}:${mm}`;
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${mo}-${dd} ${hh}:${mm}`;
+}
+
+/** Full timestamp for tooltips: HH:mm:ss within a day, MM-DD HH:mm otherwise. */
+export function formatStamp(ts: number, spanMs: number): string {
+  if (spanMs <= 36 * 3600_000) return formatTime(ts);
+  return formatTick(ts, spanMs);
+}
+
+/** Relative age, e.g. "8s 前". */
+export function formatAgo(ms: number): string {
+  return `${formatDuration(Math.max(0, ms))} 前`;
+}
+
+export function formatInt(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "-";
+  return Math.round(n).toLocaleString("en-US");
+}
+
+export function percentOf(used: number | null | undefined, total: number | null | undefined): number {
+  if (!used || !total || !Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return 0;
+  return Math.max(0, Math.min(100, (used / total) * 100));
+}
+
 export function utilTone(pct: number): "high" | "mid" | "low" {
   if (pct >= 75) return "high";
   if (pct >= 25) return "mid";
   return "low";
 }
 
+export type TempLevel = "na" | "normal" | "warm" | "hot";
+
+/** Core temperature thresholds: ≥70 °C warm, ≥82 °C hot (throttling territory). */
+export const TEMP_WARM_C = 70;
+export const TEMP_HOT_C = 82;
+
+export function tempLevel(tempC: number | null | undefined): TempLevel {
+  if (tempC === null || tempC === undefined || !Number.isFinite(tempC)) return "na";
+  if (tempC >= TEMP_HOT_C) return "hot";
+  if (tempC >= TEMP_WARM_C) return "warm";
+  return "normal";
+}
+
 export function tempClass(tempC: number | null): string {
-  if (tempC === null) return "text-slate-500";
-  if (tempC >= 82) return "text-rose-400 font-semibold";
-  if (tempC >= 70) return "text-amber-300";
-  return "text-emerald-300";
+  const level = tempLevel(tempC);
+  if (level === "na") return "text-ink-4";
+  if (level === "hot") return "text-crit font-semibold";
+  if (level === "warm") return "text-warn";
+  return "text-ink-2";
 }
 
 export function isNodeStale(updatedAt: number, now: number, staleMs = 12000): boolean {
