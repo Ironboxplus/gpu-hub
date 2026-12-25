@@ -191,7 +191,7 @@ export const HostEditor: React.FC<HostEditorProps> = ({ initial, existingIds, sa
       { value: "none", label: "无卡", icon: Cpu, title: "仅采集 CPU / 内存" },
       { value: "rocm", label: "ROCm", title: "预留，暂未实现采集" },
     ];
-    if (form.accelerator === "") base.push({ value: "", label: "未指定", title: "预留，暂未实现采集" });
+    if (form.accelerator === "dcu") base.push({ value: "dcu", label: "DCU", title: "预留，暂未实现采集" });
     return base;
   }, [form.accelerator]);
 
