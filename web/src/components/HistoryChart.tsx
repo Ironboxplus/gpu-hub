@@ -245,18 +245,13 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
   const tipLeft = Math.max(0, Math.min(Math.max(0, width - TIP_W), tipPreferred));
 
   return (
-    <figure
-      className={cn(
-        "rounded-xl border border-line bg-surface-2/60 p-3 sm:p-3.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.03)]",
-        className
-      )}
-    >
+    <figure className={cn("min-w-0 rounded-xl border border-line bg-surface p-3 sm:p-3.5", className)}>
       {/* Header: title + always-visible latest readings */}
       <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5">
-        <span className="text-xs font-medium text-ink-2">{title}</span>
+        <span className="text-[12.5px] font-medium text-ink">{title}</span>
         {series.length === 1 ? (
-          <span className="font-mono text-xs tabular-nums text-ink">
-            <span className="mr-1.5 font-sans text-[10.5px] text-ink-3">当前</span>
+          <span className="text-xs tabular-nums text-ink">
+            <span className="mr-1.5 text-[11px] text-ink-3">当前</span>
             {fmtValue(lastValue(series[0].values), series[0].unit ?? unit, decimals)}
           </span>
         ) : (
@@ -265,9 +260,7 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
               <li key={s.id} className="inline-flex items-center gap-1.5 text-[11px]">
                 <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: s.color }} />
                 <span className="text-ink-3">{s.label}</span>
-                <span className="font-mono tabular-nums text-ink">
-                  {fmtValue(lastValue(s.values), s.unit ?? unit, decimals)}
-                </span>
+                <span className="tabular-nums text-ink">{fmtValue(lastValue(s.values), s.unit ?? unit, decimals)}</span>
               </li>
             ))}
           </ul>
@@ -319,7 +312,7 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                       x2={PAD_L + innerW}
                       y1={y}
                       y2={y}
-                      stroke={i === 0 ? CHART.baseline : CHART.grid}
+                      style={{ stroke: i === 0 ? CHART.baseline : CHART.grid }}
                       strokeWidth={1}
                       shapeRendering="crispEdges"
                     />
@@ -327,7 +320,7 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                       x={PAD_L - 7}
                       y={y + 3}
                       textAnchor="end"
-                      className="fill-ink-4 font-mono text-[9.5px] tabular-nums"
+                      className="fill-ink-4 text-[10px] tabular-nums"
                     >
                       {Math.round(v)}
                     </text>
@@ -348,12 +341,13 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                         x2={PAD_L + innerW}
                         y1={y}
                         y2={y}
-                        stroke={color}
-                        strokeOpacity={0.45}
+                        style={{ stroke: color }}
+                        strokeOpacity={0.5}
                         strokeWidth={1}
+                        strokeDasharray="4 3"
                         shapeRendering="crispEdges"
                       />
-                      <rect x={PAD_L + innerW - 3} y={y - 1.5} width={3} height={3} fill={color} />
+                      <rect x={PAD_L + innerW - 3} y={y - 1.5} width={3} height={3} style={{ fill: color }} />
                       <text
                         x={PAD_L + innerW - 6}
                         y={y - 4}
@@ -392,7 +386,7 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                         cy={p.end[1]}
                         r={3.5}
                         fill={p.color}
-                        stroke={CHART.surface}
+                        style={{ stroke: CHART.surface }}
                         strokeWidth={2}
                       />
                     ) : null
@@ -408,10 +402,7 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                     x={xOf(ts)}
                     y={height - 4}
                     textAnchor={i === 0 ? "start" : isLast ? "end" : "middle"}
-                    className={cn(
-                      "font-mono text-[9.5px] tabular-nums",
-                      isLast && endLabel ? "fill-ink-2" : "fill-ink-4"
-                    )}
+                    className={cn("text-[10px] tabular-nums", isLast && endLabel ? "fill-ink-2" : "fill-ink-4")}
                   >
                     {isLast && endLabel ? endLabel : formatTick(ts, span)}
                   </text>
@@ -428,7 +419,15 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                     exit={{ opacity: 0 }}
                     transition={{ x: spring.crosshair, opacity: { duration: 0.12 } }}
                   >
-                    <line x1={0} x2={0} y1={PAD_T} y2={PAD_T + innerH} stroke={CHART.crosshair} strokeWidth={1} />
+                    <line
+                      x1={0}
+                      x2={0}
+                      y1={PAD_T}
+                      y2={PAD_T + innerH}
+                      style={{ stroke: CHART.crosshair }}
+                      strokeOpacity={0.6}
+                      strokeWidth={1}
+                    />
                     {series.map((s) => {
                       const v = s.values[hoverIdx];
                       if (v === null || v === undefined || !Number.isFinite(v)) return null;
@@ -439,7 +438,7 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
                           animate={{ y: yOf(v) }}
                           transition={spring.crosshair}
                         >
-                          <circle cx={0} cy={0} r={4} fill={s.color} stroke={CHART.surface} strokeWidth={2} />
+                          <circle cx={0} cy={0} r={4} fill={s.color} style={{ stroke: CHART.surface }} strokeWidth={2} />
                         </motion.g>
                       );
                     })}
@@ -453,21 +452,21 @@ export const HistoryChart: React.FC<HistoryChartProps> = ({
               {hoverVisible && (
                 <motion.div
                   key="tip"
-                  className="pointer-events-none absolute left-0 top-1 z-10 rounded-lg border border-line-strong bg-surface-3/95 px-2.5 py-2 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.8)] backdrop-blur-md"
+                  className="pointer-events-none absolute left-0 top-1 z-10 rounded-lg border border-line-strong bg-raised px-2.5 py-2 shadow-pop"
                   style={{ width: TIP_W }}
                   initial={{ opacity: 0, x: tipLeft }}
                   animate={{ opacity: 1, x: tipLeft }}
                   exit={{ opacity: 0 }}
                   transition={{ x: spring.crosshair, opacity: { duration: 0.12 } }}
                 >
-                  <div className="mb-1.5 font-mono text-[10px] tabular-nums text-ink-3">
+                  <div className="mb-1.5 text-[10.5px] tabular-nums text-ink-3">
                     {formatStamp(timestamps[hoverIdx], span)}
                   </div>
                   <ul className="space-y-1">
                     {series.map((s) => (
                       <li key={s.id} className="flex items-center gap-2 text-[11px]">
                         <span className="h-0.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-                        <span className="font-mono font-semibold tabular-nums text-ink">
+                        <span className="font-semibold tabular-nums text-ink">
                           {fmtValue(s.values[hoverIdx], s.unit ?? unit, decimals)}
                         </span>
                         <span className="ml-auto truncate text-ink-3">{s.label}</span>

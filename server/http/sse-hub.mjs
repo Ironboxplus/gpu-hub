@@ -7,7 +7,7 @@ export class SseHub {
   #heartbeatTimer = null;
   #dirty = false;
 
-  constructor({ eventBus, store, pluginHost, coalesceMs = 500, heartbeatMs = 20000 }) {
+  constructor({ eventBus, store, pluginHost, coalesceMs = 1500, heartbeatMs = 20000 }) {
     this.eventBus = eventBus;
     this.store = store;
     this.pluginHost = pluginHost;

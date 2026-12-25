@@ -1,90 +1,67 @@
-import React from "react";
-import { motion } from "motion/react";
-import { spring } from "../lib/motion";
+import { memo } from "react";
 import { cn } from "../lib/utils";
 
-export type MetricTone = "auto" | "util" | "vram" | "cyan" | "emerald" | "amber" | "rose" | "violet" | "slate";
+export type MetricTone = "auto" | "load" | "neutral";
 
 interface MetricBarProps {
   percent: number;
   /**
-   * `auto` is a severity meter (accent → warning → critical at 85 % / 95 %).
-   * Other tones are fixed measure colors; the unfilled track is a lighter step of the same hue.
+   * `auto`  — neutral ink, turns amber ≥ 85 % and red ≥ 95 % (host CPU / memory / VRAM);
+   * `load`  — compute-load hue (same colour as the GPU water);
+   * `neutral` — plain ink, never changes colour.
    */
   tone?: MetricTone;
-  heightClass?: string;
+  /** Threshold overrides for `auto`. */
+  warnAt?: number;
+  critAt?: number;
   className?: string;
-  /** Muted rendering for frozen (paused / standby) readings. */
-  frozen?: boolean;
   /** Accessible name, e.g. "GPU 0 算力". */
   label?: string;
+  /** Muted rendering for frozen (paused / standby) readings. */
+  muted?: boolean;
 }
 
-type FixedTone = Exclude<MetricTone, "auto">;
-
-const FILL: Record<FixedTone, string> = {
-  util: "bg-util",
-  vram: "bg-vram",
-  cyan: "bg-cyan-400",
-  emerald: "bg-ok",
-  amber: "bg-warn",
-  rose: "bg-crit",
-  violet: "bg-vram",
-  slate: "bg-slate-400",
-};
-
-const TRACK: Record<FixedTone, string> = {
-  util: "bg-util/15",
-  vram: "bg-vram/15",
-  cyan: "bg-cyan-400/12",
-  emerald: "bg-ok/12",
-  amber: "bg-warn/14",
-  rose: "bg-crit/14",
-  violet: "bg-vram/15",
-  slate: "bg-slate-400/12",
-};
-
-function resolveTone(tone: MetricTone, pct: number): FixedTone {
-  if (tone !== "auto") return tone;
-  if (pct >= 95) return "rose";
-  if (pct >= 85) return "amber";
-  return "util";
+function fillClass(tone: MetricTone, pct: number, warnAt: number, critAt: number): string {
+  if (tone === "load") return "bg-load";
+  if (tone === "auto") {
+    if (pct >= critAt) return "bg-crit";
+    if (pct >= warnAt) return "bg-warn";
+  }
+  return "bg-ink-3";
 }
 
 /**
- * Spring-driven meter. The fill is a full-width rounded bar translated on the X axis
- * (GPU-composited transform — no width/layout animation, and the rounded data-end never distorts).
+ * Lightweight meter. The fill is a full-width bar shifted with `translateX` and a one-shot
+ * 300 ms CSS transition — a compositor-only transform, no Motion springs, no width animation.
+ * Memoised on primitive props, so an unchanged reading means zero DOM writes.
  */
-export const MetricBar: React.FC<MetricBarProps> = ({
+export const MetricBar = memo(function MetricBar({
   percent,
   tone = "auto",
-  heightClass = "h-1.5",
+  warnAt = 85,
+  critAt = 95,
   className,
-  frozen = false,
   label,
-}) => {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
-  const resolved = resolveTone(tone, clamped);
-
+  muted = false,
+}: MetricBarProps) {
+  const pct = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
   return (
     <div
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(clamped)}
-      className={cn("relative w-full overflow-hidden rounded-full", TRACK[resolved], heightClass, className)}
+      aria-valuenow={Math.round(pct)}
+      className={cn("relative h-1 w-full overflow-hidden rounded-full bg-surface-4", className)}
     >
-      <motion.div
+      <div
         className={cn(
-          "absolute inset-0 rounded-full transition-[background-color,opacity,filter] duration-300",
-          FILL[resolved],
-          frozen && "opacity-50 saturate-[.35]"
+          "absolute inset-0 rounded-full transition-[transform,background-color] duration-300 ease-out",
+          fillClass(tone, pct, warnAt, critAt),
+          muted && "opacity-50"
         )}
-        initial={{ x: "-100%" }}
-        animate={{ x: `${clamped - 100}%` }}
-        transition={spring.meter}
+        style={{ transform: `translateX(${pct - 100}%)` }}
       />
     </div>
   );
-};
+});

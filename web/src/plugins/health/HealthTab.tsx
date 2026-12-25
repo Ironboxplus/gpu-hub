@@ -18,6 +18,8 @@ import { spring } from "../../lib/motion";
 import { cn } from "../../lib/utils";
 import type { HealthFinding, HealthGpuInfo, HealthReport, NodeSnapshot } from "../../types";
 
+// Shares the app tokens: text stays ink (legible in dark and light); colour lives on icons,
+// hairlines and a faint tint — never on body text alone.
 const STATUS_META: Record<
   HealthReport["status"],
   { label: (n: number) => string; icon: React.ComponentType<{ className?: string }>; box: string; iconCls: string }
@@ -25,19 +27,19 @@ const STATUS_META: Record<
   healthy: {
     label: () => "全部检查通过 · 显存、链路与降频标记正常",
     icon: ShieldCheck,
-    box: "border-ok/25 bg-ok/[0.06] text-emerald-100",
+    box: "border-ok/25 bg-ok/[0.05]",
     iconCls: "text-ok",
   },
   warn: {
     label: (n) => `发现 ${n} 项警告 · 建议关注`,
     icon: ShieldAlert,
-    box: "border-warn/30 bg-warn/[0.06] text-amber-100",
+    box: "border-warn/30 bg-warn/[0.05]",
     iconCls: "text-warn",
   },
   critical: {
     label: (n) => `发现严重硬件异常 · 共 ${n} 项`,
     icon: ShieldX,
-    box: "border-crit/35 bg-crit/[0.07] text-rose-100",
+    box: "border-crit/35 bg-crit/[0.05]",
     iconCls: "text-crit",
   },
 };
@@ -46,9 +48,9 @@ const FINDING_META: Record<
   HealthFinding["severity"],
   { label: string; icon: React.ComponentType<{ className?: string }>; cls: string; iconCls: string }
 > = {
-  critical: { label: "严重", icon: ShieldX, cls: "border-crit/30 bg-crit/[0.05]", iconCls: "text-crit" },
-  warn: { label: "警告", icon: TriangleAlert, cls: "border-warn/25 bg-warn/[0.05]", iconCls: "text-warn" },
-  info: { label: "提示", icon: Info, cls: "border-line bg-surface-2/60", iconCls: "text-idle" },
+  critical: { label: "严重", icon: ShieldX, cls: "border-crit/30 bg-crit/[0.04]", iconCls: "text-crit" },
+  warn: { label: "警告", icon: TriangleAlert, cls: "border-warn/25 bg-warn/[0.04]", iconCls: "text-warn" },
+  info: { label: "提示", icon: Info, cls: "border-line bg-surface-2", iconCls: "text-ink-3" },
 };
 
 /** Throttle masks that mean "nothing is throttling" (none / GPU idle). */
@@ -63,8 +65,8 @@ function LinkGauge({ label, cur, max }: { label: string; cur: number | null; max
   const filledSegs = label === "x" ? Math.round((filled / total) * segments) : filled;
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline gap-1 font-mono text-[11.5px] tabular-nums">
-        <span className={cn(degraded ? "text-warn" : "text-ink")}>
+      <div className="flex items-baseline gap-1 text-[12px] tabular-nums">
+        <span className={cn("font-medium", degraded ? "text-warn" : "text-ink")}>
           {label === "x" ? "x" : "Gen"}
           {cur ?? "?"}
         </span>
@@ -75,10 +77,7 @@ function LinkGauge({ label, cur, max }: { label: string; cur: number | null; max
         {Array.from({ length: segments }, (_, i) => (
           <span
             key={i}
-            className={cn(
-              "h-1.5 flex-1 rounded-[2px]",
-              i < filledSegs ? (degraded ? "bg-warn" : "bg-util") : "bg-surface-4"
-            )}
+            className={cn("h-1.5 flex-1 rounded-[2px]", i < filledSegs ? (degraded ? "bg-warn" : "bg-load") : "bg-surface-4")}
           />
         ))}
       </div>
@@ -89,29 +88,28 @@ function LinkGauge({ label, cur, max }: { label: string; cur: number | null; max
 function GpuHealthRow({ g }: { g: HealthGpuInfo }) {
   const throttle = (g.throttleHex || "").toLowerCase();
   const throttled = !BENIGN_THROTTLE.has(throttle);
+  const ecc = Boolean(g.eccMode && /enabled/i.test(g.eccMode));
   return (
     <li className="grid grid-cols-2 gap-x-4 gap-y-3 py-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
       <div className="col-span-2 min-w-0 sm:col-span-1">
         <div className="flex items-center gap-2">
-          <span className="rounded-md bg-surface-3 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink-2 ring-1 ring-inset ring-line">
-            G{g.index}
-          </span>
-          <span className="truncate text-[12.5px] font-medium text-ink" title={g.name}>
+          <span className="shrink-0 text-[12.5px] font-medium text-ink">GPU {g.index}</span>
+          <span className="truncate text-[12px] text-ink-3" title={g.name}>
             {g.name}
           </span>
         </div>
         <div className="mt-1 truncate font-mono text-[10.5px] text-ink-4">{g.pciBusId}</div>
       </div>
       <div className="min-w-0">
-        <div className="mb-1 text-[10.5px] text-ink-3">PCIe 代数</div>
+        <div className="mb-1 text-[11px] text-ink-3">PCIe 代数</div>
         <LinkGauge label="gen" cur={g.pcieGenCur} max={g.pcieGenMax} />
       </div>
       <div className="min-w-0">
-        <div className="mb-1 text-[10.5px] text-ink-3">链路宽度</div>
-        <LinkGauge label="x" cur={g.pcieWidthCur} max={g.pcieWidthMax} />
+        <div className="mb-1 text-[11px] text-ink-3">链路宽度</div>
+        <LinkGauge label="x" cur={g.pcieWidtr} max={g.pcieWidthMax} />
       </div>
       <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-1 sm:flex-col sm:items-start">
-        <Pill tone={g.eccMode && /enabled/i.test(g.eccMode) ? "ok" : "neutral"} icon={g.eccMode && /enabled/i.test(g.eccMode) ? CircleCheck : Info}>
+        <Pill tone={ecc ? "ok" : "neutral"} icon={ecc ? CircleCheck : Info}>
           ECC {g.eccMode || "-"}
         </Pill>
         <Pill
@@ -151,15 +149,15 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
   const meta = report ? STATUS_META[report.status] : null;
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       {/* What it does + the one action */}
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <section className="flex flex-col gap-3 rounded-xl border border-line p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-            <Stethoscope className="size-4 text-accent" />
+            <Stethoscope className="size-4 text-ink-3" />
             GPU 硬件体检
           </h3>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-3">
+          <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
             只读检查 ECC、显存行重映射、页退役、PCIe 链路与降频标记，约数秒完成，不影响正在运行的任务。
           </p>
         </div>
@@ -167,7 +165,7 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
           variant="primary"
           size="md"
           icon={RefreshCw}
-          iconClassName={running ? "animate-spin" : undefined}
+          iconClassName={running ? "opacity-40" : undefined}
           onClick={runCheck}
           disabled={!supported || running}
           className="w-full sm:w-auto"
@@ -177,7 +175,7 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
       </section>
 
       {!supported && (
-        <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3 text-[12px] text-ink-3">
+        <div className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 px-3.5 py-3 text-[12px] text-ink-3">
           <Info className="mt-px size-4 shrink-0 text-ink-4" />
           该节点没有 NVIDIA 采集通道（无卡节点或模拟节点），无法执行硬件体检。
         </div>
@@ -191,7 +189,7 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={spring.pop}
-            className="flex items-start gap-2 rounded-xl border border-crit/30 bg-crit/[0.06] px-3.5 py-3 text-[12px] text-rose-200"
+            className="flex items-start gap-2 rounded-lg border border-crit/30 bg-crit/[0.05] px-3.5 py-3 text-[12px] text-ink-2"
           >
             <TriangleAlert className="mt-px size-4 shrink-0 text-crit" />
             <span className="min-w-0 break-words">体检执行失败：{error}</span>
@@ -207,10 +205,10 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
           transition={spring.pop}
           className="space-y-3"
         >
-          <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3.5 py-3 text-[12.5px]", meta.box)}>
+          <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3.5 py-3 text-[12.5px] text-ink", meta.box)}>
             <meta.icon className={cn("size-[18px] shrink-0", meta.iconCls)} />
             <span className="min-w-0 flex-1 font-medium">{meta.label(report.findings.length)}</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-75">检测于 {formatTime(report.checkedAt)}</span>
+            <span className="text-[11.5px] tabular-nums text-ink-3">检测于 {formatTime(report.checkedAt)}</span>
           </div>
 
           {report.findings.length > 0 && (
@@ -232,7 +230,7 @@ export const HealthTab: React.FC<{ node: NodeSnapshot }> = ({ node }) => {
           )}
 
           {report.gpus.length > 0 && (
-            <section className="rounded-xl border border-line bg-surface-2/60 px-3.5">
+            <section className="rounded-xl border border-line px-3.5">
               <ul className="divide-y divide-line">
                 {report.gpus.map((g) => (
                   <GpuHealthRow key={g.uuid || g.index} g={g} />

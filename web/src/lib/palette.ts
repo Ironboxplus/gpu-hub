@@ -1,8 +1,9 @@
-// Data colors. Validated with the dataviz palette checker against the chart surface
-// (#0d1117, dark mode): lightness band, chroma floor, adjacent CVD ΔE ≥ 10.1, contrast ≥ 3:1.
+// Data colors. GPU identity hues were validated with the dataviz palette checker (lightness band,
+// chroma floor, adjacent CVD ΔE ≥ 10, contrast ≥ 3:1) and stay legible on both the graphite and
+// the paper surface.
 //
 // Rules: GPU identity follows the GPU's position inside its node (fixed order, never cycled,
-// never repainted by filters). Text never wears these colors — only marks (lines, swatches, bars).
+// never repainted by filters). Text never wears these colors — only marks (lines, swatches).
 
 export const GPU_SERIES = [
   "#338ced", // blue
@@ -22,20 +23,18 @@ export function gpuColor(position: number): string {
   return position >= 0 && position < GPU_SERIES.length ? GPU_SERIES[position] : OVERFLOW_SERIES;
 }
 
-/** Measures (not identities): utilization & VRAM meters, host CPU & memory lines. */
+/** Measures (not identities): host CPU & memory lines. */
 export const MEASURE = {
-  util: "#338ced",
-  vram: "#9887ef",
   cpu: "#338ced",
   mem: "#e76624",
 } as const;
 
-/** Chart chrome. */
+/** Chart chrome — theme-aware CSS variables (apply via `style`, not SVG presentation attributes). */
 export const CHART = {
-  surface: "#0d1117",
-  grid: "rgba(148,163,184,0.08)",
-  baseline: "rgba(148,163,184,0.22)",
-  crosshair: "rgba(203,213,225,0.45)",
-  warn: "#fbbf24",
-  crit: "#fb7185",
+  surface: "var(--gh-surface)",
+  grid: "var(--gh-line)",
+  baseline: "var(--gh-line-bright)",
+  crosshair: "var(--gh-ink-3)",
+  warn: "var(--gh-warn)",
+  crit: "var(--gh-crit)",
 } as const;

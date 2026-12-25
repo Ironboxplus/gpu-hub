@@ -7,22 +7,21 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "live";
 type Size = "xs" | "sm" | "md" | "icon" | "icon-sm";
 
 const VARIANT: Record<Variant, string> = {
-  primary:
-    "bg-accent/15 text-cyan-100 ring-1 ring-inset ring-accent/35 hover:bg-accent/22 hover:ring-accent/50 disabled:bg-surface-3 disabled:text-ink-4 disabled:ring-line",
+  // Inverted ink button (Vercel / Linear): white on graphite, black on paper.
+  primary: "bg-ink text-canvas hover:bg-ink/88 disabled:bg-surface-4 disabled:text-ink-4",
   secondary:
-    "bg-surface-3/80 text-ink-2 ring-1 ring-inset ring-line-strong hover:bg-surface-4 hover:text-ink hover:ring-line-bright disabled:text-ink-4",
-  ghost: "text-ink-3 hover:bg-surface-3/80 hover:text-ink disabled:text-ink-4",
-  danger:
-    "bg-crit/12 text-rose-100 ring-1 ring-inset ring-crit/35 hover:bg-crit/20 hover:ring-crit/55 disabled:opacity-50",
-  live: "bg-ok/12 text-emerald-100 ring-1 ring-inset ring-ok/35 hover:bg-ok/20 hover:ring-ok/55",
+    "bg-surface text-ink-2 ring-1 ring-inset ring-line-strong hover:bg-surface-2 hover:text-ink hover:ring-line-bright disabled:text-ink-4",
+  ghost: "text-ink-3 hover:bg-surface-3 hover:text-ink disabled:text-ink-4 disabled:hover:bg-transparent",
+  danger: "bg-crit/10 text-crit ring-1 ring-inset ring-crit/30 hover:bg-crit/16 disabled:opacity-50",
+  live: "bg-ok/10 text-ok ring-1 ring-inset ring-ok/30 hover:bg-ok/16",
 };
 
 const SIZE: Record<Size, string> = {
   xs: "h-6 gap-1 rounded-md px-2 text-[11px]",
   sm: "h-8 gap-1.5 rounded-lg px-2.5 text-xs",
   md: "h-9 gap-2 rounded-lg px-3.5 text-[13px]",
-  icon: "size-9 rounded-lg",
-  "icon-sm": "size-8 rounded-lg",
+  icon: "size-8 rounded-lg",
+  "icon-sm": "size-7 rounded-md",
 };
 
 export interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children"> {
@@ -33,7 +32,7 @@ export interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children">
   children?: React.ReactNode;
 }
 
-/** Tactile button: micro-press on tap, hairline ring, never color-only state. */
+/** Tactile button: micro-press on tap (interaction-only motion), hairline ring, token colours. */
 export function Button({
   variant = "secondary",
   size = "sm",

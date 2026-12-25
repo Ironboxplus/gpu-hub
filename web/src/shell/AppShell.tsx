@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { Activity, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "../components/ui/Button";
+import { ThemeToggle } from "../components/ui/ThemeToggle";
 import { api } from "../lib/api";
 import { formatTime } from "../lib/format";
 import { press, spring } from "../lib/motion";
@@ -9,6 +10,7 @@ import {
   PluginSlot,
   uiRegistry,
   type AppRuntimeContext,
+  type NavItemDef,
   type StreamStatus,
 } from "../lib/plugin-registry";
 import { cn } from "../lib/utils";
@@ -26,6 +28,85 @@ const HARD_RETRY_MS = 5_000;
 const STREAM_BOOT_DELAY_MS = 700;
 
 type SseState = AppRuntimeContext["sseState"];
+
+/** 2×2 matrix glyph: the same tank vocabulary as the dashboard (filled · held · held · idle). */
+function BrandMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-7 grid-cols-2 gap-[3px] rounded-lg border border-line-strong bg-surface p-[5px]"
+    >
+      <span className="rounded-[2px] bg-ink" />
+      <span className="rounded-[2px] bg-ink-3" />
+      <span className="rounded-[2px] bg-ink-4" />
+      <span className="rounded-[2px] border border-dashed border-ink-3" />
+    </span>
+  );
+}
+
+interface TopNavProps {
+  items: NavItemDef[];
+  activeId: string | undefined;
+  onSelect: (id: string) => void;
+  badges: Array<string | number | null>;
+}
+
+/**
+ * Primary navigation with a shared-element spring pill. Memoised on primitive badges so the
+ * 1.5 s SSE ticks neither re-render nor re-measure the `layoutId` element.
+ */
+const TopNav = memo(
+  function TopNav({ items, activeId, onSelect, badges }: TopNavProps) {
+    return (
+      <LayoutGroup id="topnav">
+        <nav
+          aria-label="主导航"
+          className="order-last flex w-full items-center gap-0.5 rounded-lg border border-line bg-surface-2 p-[3px] md:order-none md:w-auto"
+        >
+          {items.map((item, i) => {
+            const Icon = item.icon;
+            const active = item.id === activeId;
+            const badge = badges[i];
+            return (
+              <motion.button
+                key={item.id}
+                type="button"
+                whileTap={press}
+                onClick={() => onSelect(item.id)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors md:flex-none",
+                  active ? "text-ink" : "text-ink-3 hover:text-ink-2"
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="topnav-pill"
+                    transition={spring.pill}
+                    className="absolute inset-0 rounded-md bg-raised shadow-card ring-1 ring-line-strong"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1.5">
+                  <Icon className={cn("size-3.5", active ? "text-ink-2" : "text-ink-4")} />
+                  {item.label}
+                  {badge !== null && badge !== undefined && (
+                    <span className="text-[11px] tabular-nums text-ink-3">{badge}</span>
+                  )}
+                </span>
+              </motion.button>
+            );
+          })}
+        </nav>
+      </LayoutGroup>
+    );
+  },
+  (a, b) =>
+    a.items === b.items &&
+    a.activeId === b.activeId &&
+    a.onSelect === b.onSelect &&
+    a.badges.length === b.badges.length &&
+    a.badges.every((x, i) => x === b.badges[i])
+);
 
 export const AppShell: React.FC = () => {
   const navItems = useMemo(() => uiRegistry.getNavItems(), []);
@@ -194,94 +275,39 @@ export const AppShell: React.FC = () => {
 
   const currentNav = navItems.find((n) => n.id === activeRoute) ?? navItems[0];
   const frozen = streamStatus === "paused" || streamStatus === "standby";
+  const badges = navItems.map((item) => item.badge?.(ctx) ?? null);
+  const monitoring = snapshot?.monitoring;
 
   return (
     <div className="flex min-h-dvh flex-col">
       <h1 className="sr-only">GPU-Hub · {currentNav?.label ?? "算力资源看板"}</h1>
 
-      {/* ── Top bar ─────────────────────────────────────────────── */}
-      <motion.header
-        layoutRoot
-        className="sticky top-0 z-30 border-b border-line bg-canvas/80 backdrop-blur-xl backdrop-saturate-150"
-      >
-        <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-4 gap-y-2.5 px-3 py-2.5 sm:px-5">
-          {/* Brand */}
+      {/* ── Top bar: opaque surface, hairline bottom — no blur, no glow ── */}
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas">
+        <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="relative grid size-8 place-items-center rounded-[10px] border border-accent/25 bg-linear-to-b from-accent/15 to-accent/5 text-accent shadow-[0_0_24px_-4px_rgb(34_211_238/0.35)]">
-              <Activity className="size-4" />
-            </div>
-            <div className="leading-tight">
-              <div className="text-[13.5px] font-semibold tracking-[-0.01em] text-ink">GPU-Hub</div>
-              <div className="hidden font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink-4 sm:block">
-                Telemetry Plane
-              </div>
-            </div>
+            <BrandMark />
+            <span className="text-[14px] font-semibold tracking-[-0.015em] text-ink">GPU-Hub</span>
           </div>
 
-          {/* Navigation tabs — shared-element spring pill */}
-          <LayoutGroup id="topnav">
-            <nav
-              aria-label="主导航"
-              className="order-last flex w-full items-center gap-1 rounded-xl border border-line bg-canvas/55 p-[3px] md:order-none md:w-auto"
-            >
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = item.id === currentNav?.id;
-                const badge = item.badge?.(ctx);
-                return (
-                  <motion.button
-                    key={item.id}
-                    type="button"
-                    whileTap={press}
-                    onClick={() => setActiveRoute(item.id)}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "relative flex h-8 flex-1 items-center justify-center gap-2 rounded-[9px] px-3 text-[12.5px] font-medium transition-colors md:flex-none",
-                      active ? "text-ink" : "text-ink-3 hover:text-ink-2"
-                    )}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="topnav-pill"
-                        transition={spring.pill}
-                        className="absolute inset-0 rounded-[9px] bg-surface-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_1px_3px_rgb(0_0_0/0.55)] ring-1 ring-line-strong"
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      <Icon className={cn("size-4", active ? "text-accent" : "text-ink-4")} />
-                      {item.label}
-                      {badge !== null && badge !== undefined && (
-                        <span
-                          className={cn(
-                            "rounded-md px-1.5 py-px font-mono text-[10px] tabular-nums",
-                            active ? "bg-accent/15 text-cyan-200" : "bg-surface-3 text-ink-3"
-                          )}
-                        >
-                          {badge}
-                        </span>
-                      )}
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </nav>
-          </LayoutGroup>
+          <TopNav items={navItems} activeId={currentNav?.id} onSelect={setActiveRoute} badges={badges} />
 
-          {/* Right cluster */}
-          <div className="ml-auto flex min-w-0 items-center gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5">
             {/* Extension point for billing / alert topbar widgets */}
             <PluginSlot name="topbar-widgets" ctx={ctx} props={{}} />
 
             <MonitoringControl
               status={streamStatus}
-              monitoring={snapshot?.monitoring}
+              mode={monitoring?.mode}
+              viewers={monitoring?.viewers ?? 1}
+              standbyGraceMs={monitoring?.standbyGraceMs ?? 15000}
               onPause={pause}
               onResume={resume}
             />
 
             {snapshot?.ts ? (
               <span
-                className="hidden font-mono text-[11px] tabular-nums text-ink-4 xl:inline"
+                className="hidden px-1 text-[11.5px] tabular-nums text-ink-4 xl:inline"
                 title={frozen ? "读数冻结时间" : "最近一次同步时间"}
               >
                 {frozen ? "冻结" : "同步"} {formatTime(snapshot.ts)}
@@ -292,39 +318,38 @@ export const AppShell: React.FC = () => {
               size="icon"
               variant="ghost"
               icon={RefreshCw}
-              iconClassName={refreshing ? "animate-spin" : undefined}
+              iconClassName={cn("transition-opacity", refreshing && "opacity-40")}
               onClick={() => void refreshSnapshot()}
               disabled={refreshing}
               title={frozen ? "获取一次最新快照（不恢复实时推送）" : "立即拉取一次快照"}
               aria-label="刷新快照"
             />
 
+            <ThemeToggle />
+
             {user && (
               <div
-                className="hidden items-center gap-2 rounded-xl border border-line bg-surface-2/60 py-1 pl-1 pr-2.5 lg:flex"
+                className="ml-1 hidden items-center gap-2 border-l border-line pl-3 lg:flex"
                 title={`认证方式：${authStrategy}`}
               >
-                <span className="grid size-7 place-items-center rounded-lg bg-surface-4 text-[11px] font-semibold uppercase text-ink-2">
+                <span className="grid size-6 place-items-center rounded-full bg-surface-4 text-[11px] font-semibold uppercase text-ink-2">
                   {user.name.slice(0, 1) || "?"}
                 </span>
                 <span className="max-w-[9rem] truncate text-[12px] text-ink-2">{user.name}</span>
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-md px-1.5 py-px font-mono text-[10px] uppercase",
-                    user.role === "admin" ? "bg-accent/12 text-cyan-200" : "bg-surface-3 text-ink-3"
-                  )}
-                >
-                  {user.role === "admin" && <ShieldCheck className="size-3" />}
-                  {user.role}
-                </span>
+                {user.role === "admin" && (
+                  <span className="inline-flex items-center gap-0.5 text-[11px] text-ink-3" title="管理员">
+                    <ShieldCheck className="size-3.5" />
+                    管理员
+                  </span>
+                )}
               </div>
             )}
           </div>
         </div>
-      </motion.header>
+      </header>
 
       {/* ── Page ────────────────────────────────────────────────── */}
-      <main className="mx-auto w-full max-w-[1680px] flex-1 px-3 pb-10 pt-4 sm:px-5 sm:pt-5">
+      <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 pb-12 pt-5 sm:px-6">
         <AnimatePresence initial={false}>
           {authError && (
             <motion.div
@@ -335,7 +360,7 @@ export const AppShell: React.FC = () => {
               transition={{ duration: 0.2 }}
               className="overflow-hidden"
             >
-              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-crit/30 bg-crit/[0.07] px-3.5 py-2.5 text-[12.5px] text-rose-200">
+              <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-crit/30 bg-crit/[0.05] px-3.5 py-2.5 text-[12.5px] text-ink-2">
                 <TriangleAlert className="mt-px size-4 shrink-0 text-crit" />
                 <span className="min-w-0 break-words">
                   接口访问受限或服务不可达：<span className="font-mono text-[11.5px]">{authError}</span>

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Optional API origin when the UI is served separately from the backend (e.g. `http://10.0.0.11:8080`). */
+  /** Optional API origin when the UI is served separately from the backend (e.g. `https://gpu-hub.example.com`). */
   readonly VITE_API_BASE?: string;
 }
 

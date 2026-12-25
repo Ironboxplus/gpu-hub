@@ -55,6 +55,13 @@ export function formatInt(n: number | null | undefined): string {
   return Math.round(n).toLocaleString("en-US");
 }
 
+/** Power with an adaptive unit: "462 W" / "2.32 kW". */
+export function formatWatts(w: number | null | undefined): string {
+  if (w === null || w === undefined || !Number.isFinite(w)) return "-";
+  if (Math.abs(w) < 1000) return `${Math.round(w)} W`;
+  return `${(w / 1000).toFixed(w >= 10_000 ? 1 : 2)} kW`;
+}
+
 export function percentOf(used: number | null | undefined, total: number | null | undefined): number {
   if (!used || !total || !Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return 0;
   return Math.max(0, Math.min(100, (used / total) * 100));

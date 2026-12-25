@@ -93,8 +93,8 @@ describe("GPU-Hub server, plugin isolation, forward-auth, and SSE", () => {
       const snapRes = await fetch(`${base}/api/plugins/monitor/snapshot`, { headers: viewerHeaders });
       assert.equal(snapRes.status, 200);
       const snap = await snapRes.json();
-      assert.equal(snap.nodes.length, 3);
-      assert.ok(snap.summary.totalGpus >= 5);
+      assert.equal(snap.nodes.length, 4);
+      assert.ok(snap.summary.totalGpus >= 15);
 
       // 4. Viewer cannot mutate hosts (403)
       const forbidden = await fetch(`${base}/api/plugins/nodes-admin/hosts`, {
@@ -121,7 +121,7 @@ describe("GPU-Hub server, plugin isolation, forward-auth, and SSE", () => {
 
       // 6. SQLite rollup & history endpoint work
       app.store.persistRollup();
-      const histRes = await fetch(`${base}/api/plugins/monitor/nodes/mock-4090x2/history?range=30m`, { headers: viewerHeaders });
+      const histRes = await fetch(`${base}/api/plugins/monitor/nodes/mock-8x3090/history?range=30m`, { headers: viewerHeaders });
       const hist = await histRes.json();
       assert.ok(hist.points.length >= 1);
 
